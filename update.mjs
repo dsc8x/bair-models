@@ -124,8 +124,10 @@ for (const provider of PROVIDERS) {
 }
 
 await mkdir("v1", { recursive: true });
+// The day of the last change, so that a copy can tell which of two lists is newer.
+const { bair, ...earlier } = published, updated = bair && same(earlier, result) ? bair.updated : today;
 const line = ([id, model]) => `  ${JSON.stringify(id)}: ${JSON.stringify(model)}`;
-await writeFile(FILE, `{\n${Object.entries(result).map(([id, { name, models }]) =>
+await writeFile(FILE, `{\n "bair": { "updated": "${updated}" },\n${Object.entries(result).map(([id, { name, models }]) =>
   ` ${JSON.stringify(id)}: { "name": ${JSON.stringify(name)}, "models": {\n${Object.entries(models).map(line).join(",\n")}\n }}`).join(",\n")}\n}\n`);
 const cell = value => value === undefined ? "–" : typeof value === "number" ? `$${value}` : String(value).replace(/[|\n]/g, " ");
 const row = ([id, { name, release_date, limit, cost = {} }]) => `| ${[cell(name), `\`${id}\``, limit?.context?.toLocaleString("en-US") ?? "–", cell(cost.input), cell(cost.output), cell(cost.cache_read), cell(release_date)].join(" | ")} |`;

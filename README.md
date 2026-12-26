@@ -3,7 +3,7 @@
 Models and list prices of the models that Claude Code and Codex offer, and of older ones that past work has used. To read: [MODELS.md](MODELS.md). For Bair: [`v1/models.json`](v1/models.json), one model per line.
 
 - The entries come from [models.dev](https://models.dev), with its field names (USD per million tokens) and only the fields Bair uses.
-- `bair` holds what models.dev doesn't have:
+- `bair` at the top has the day of the last change (`updated`). In a model, `bair` holds what models.dev doesn't have:
   - `offered: false`: no longer proposed for new choices
   - `cost.cache_write_1h`: price of the one-hour cache
   - `cost_history`: earlier prices with the last day they applied
