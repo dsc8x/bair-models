@@ -33,6 +33,13 @@ function longCache(cost, factor) {
   return { cache_write_1h: round(cost.input * factor), ...(tiers && { tiers }) };
 }
 
+/** An earlier price keeps its one-hour cache, because later the price it was computed from is gone. */
+function withLongCache(cost, longer) {
+  if (!longer) return cost;
+  const tiers = cost.tiers?.map((tier, index) => ({ ...tier, ...longer.tiers?.[index] }));
+  return { ...cost, cache_write_1h: longer.cache_write_1h, ...(tiers && { tiers }) };
+}
+
 // Every source becomes a function (provider, id) => price, in USD per million tokens: { input, output, cache_read, cache_write, tiers: [{ size, ... }] }.
 const PARTS = ["input", "output", "cache_read", "cache_write"];
 const price = (parts, tiers) => ({ ...Object.fromEntries(PARTS.map((part, index) => [part, parts[index] ?? null])), ...(tiers && { tiers: tiers.map(([size, ...more]) => ({ size, ...price(more) })) }) });
@@ -119,7 +126,7 @@ for (const provider of PROVIDERS) {
     if (best && (sure || !old?.cost || accepted.has(id))) {
       const listed = models[id]?.cost;
       cost = listed && agree(best, ofModelsDev(listed)) ? listed : toCost(best);
-      if (old?.cost) { history = [...history, { until: today, cost: old.cost }]; console.log(`${id}: new price`); }
+      if (old?.cost) { history = [...history, { until: today, cost: withLongCache(old.cost, old.bair?.cost) }]; console.log(`${id}: new price`); }
     } else if (best) changes.push({ provider, id, now: old.cost, found });
     checkCost(id, cost);
     if (cost) entry.cost = cost;

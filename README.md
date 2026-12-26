@@ -7,7 +7,7 @@ Models and list prices of the models that Claude Code, Codex and Antigravity off
 - `bair` at the top has the day of the last change (`updated`). In a model, `bair` holds what models.dev doesn't have:
   - `offered: false`: no longer proposed for new choices
   - `cost.cache_write_1h`: price of the one-hour cache
-  - `cost_history`: earlier prices with the last day they applied
+  - `cost_history`: earlier prices with the last day they applied. `cache_write_1h` stands in their `cost`
 
 An exact version such as `claude-haiku-4-5-20251001` has no entry of its own: leave out the date at the end and look for `claude-haiku-4-5`.
 
