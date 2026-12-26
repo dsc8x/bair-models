@@ -2,6 +2,7 @@
 
 Models and list prices of the models that Claude Code, Codex and Antigravity offer, and of older ones that past work has used. To read: [MODELS.md](MODELS.md). For Bair: [`v1/models.json`](v1/models.json), one model per line.
 
+- The list: <https://models.bair.run/v1/models.json>
 - The entries come from [models.dev](https://models.dev), with its field names (USD per million tokens) and only the fields Bair uses.
 - `bair` at the top has the day of the last change (`updated`). In a model, `bair` holds what models.dev doesn't have:
   - `offered: false`: no longer proposed for new choices
