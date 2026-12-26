@@ -1,6 +1,6 @@
 # bair-models
 
-Models and list prices of Anthropic, OpenAI and Google, that can work as agents. To read: [MODELS.md](MODELS.md). For Bair: [`v1/models.json`](v1/models.json), one model per line.
+Models and list prices of the models that Claude Code and Codex offer, and of older ones that past work has used. To read: [MODELS.md](MODELS.md). For Bair: [`v1/models.json`](v1/models.json), one model per line.
 
 - The entries come from [models.dev](https://models.dev), with its field names (USD per million tokens) and only the fields Bair uses.
 - `bair` holds what models.dev doesn't have:
@@ -8,6 +8,6 @@ Models and list prices of Anthropic, OpenAI and Google, that can work as agents.
   - `cost.cache_write_1h`: price of the one-hour cache
   - `cost_history`: earlier prices with the last day they applied
 
-New models are added once a day. A changed price is compared with the provider's own page before it goes in.
+New models are added once a day. Prices come from five sources: the price pages of Anthropic and OpenAI, [models.dev](https://models.dev), [LiteLLM](https://github.com/BerriAI/litellm) and [OpenRouter](https://openrouter.ai/models). Each of them may fail. A changed price goes in once two of them have it, the provider's own page first; otherwise it waits in an issue.
 
 If you see a wrong entry, please report it at [models.dev](https://github.com/anomalyco/models.dev), so that everybody gets the correction.

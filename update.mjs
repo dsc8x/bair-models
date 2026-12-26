@@ -1,10 +1,17 @@
-// Takes the models that can work as agents from models.dev, with the fields Bair uses, and adds a `bair` section per model.
-//   node update.mjs                     new models go in; a changed price only gets reported
-//   node update.mjs --accept <id> ...   takes over the changed price of these models and keeps the old one with its last day
+// Collects the models of Claude Code and Codex and their prices from five public sources. Each of them may fail.
+//   node update.mjs                     new models go in; a changed price goes in once two sources have it, else it gets reported
+//   node update.mjs --accept <id> ...   takes over the reported price of these models
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 
-const SOURCE = "https://models.dev/api.json", FILE = "v1/models.json", REPORT = "price-changes.md";
-const PROVIDERS = ["anthropic", "openai", "google"], FIELDS = ["name", "release_date", "reasoning_options", "limit", "cost"];
+const FILE = "v1/models.json", REPORT = "price-changes.md";
+const URLS = {
+  "models.dev": "https://models.dev/api.json",
+  LiteLLM: "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+  OpenRouter: "https://openrouter.ai/api/v1/models",
+  Anthropic: "https://platform.claude.com/docs/en/about-claude/pricing.md",
+  OpenAI: "https://developers.openai.com/api/docs/pricing.md",
+};
+const PROVIDERS = ["anthropic", "openai"], FIELDS = ["name", "release_date", "reasoning_options", "limit", "cost"];
 const canWork = model => model.tool_call && model.modalities?.output?.includes("text");
 const accepted = new Set(process.argv.includes("--accept") ? process.argv.slice(process.argv.indexOf("--accept") + 1) : []);
 
@@ -25,36 +32,93 @@ function longCache(cost, factor) {
   return { cache_write_1h: round(cost.input * factor), ...(tiers && { tiers }) };
 }
 
-const response = await fetch(SOURCE, { headers: { "user-agent": "bair-models" }, signal: AbortSignal.timeout(60_000) });
-if (!response.ok) throw new Error(`${SOURCE}: ${response.status}`);
-const upstream = await response.json();
+// Every source becomes a function (provider, id) => price, in USD per million tokens: { input, output, cache_read, cache_write, tiers: [{ size, ... }] }.
+const PARTS = ["input", "output", "cache_read", "cache_write"];
+const price = (parts, tiers) => ({ ...Object.fromEntries(PARTS.map((part, index) => [part, parts[index] ?? null])), ...(tiers && { tiers: tiers.map(([size, ...more]) => ({ size, ...price(more) })) }) });
+const ofModelsDev = cost => cost && price(PARTS.map(part => cost[part]), (cost.tiers ?? []).map(tier => [tier.tier?.size, ...PARTS.map(part => tier[part])]));
+const perMillion = value => value === undefined || value === null ? null : round(Number(value) * 1e6);
+const dollars = cell => /^\$([\d.]+)/.exec(cell)?.[1] === undefined ? null : Number(/^\$([\d.]+)/.exec(cell)[1]);
+/** The first table after a text, as rows of cells. */
+const table = (page, after) => { const lines = page.slice(page.indexOf(after)).split("\n"), first = lines.findIndex(line => line.startsWith("|"));
+  const rest = lines.slice(first), end = rest.findIndex(line => !line.startsWith("|")); return rest.slice(2, end < 0 ? undefined : end).map(line => line.split("|").slice(1, -1).map(cell => cell.trim())); };
+
+const READ = {
+  "models.dev": text => { const all = JSON.parse(text); return { all, price: (provider, id) => ofModelsDev(all[provider]?.models?.[id]?.cost) }; },
+  LiteLLM: text => { const all = JSON.parse(text), KEYS = ["input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost", "cache_creation_input_token_cost"];
+    return { price: (provider, id) => { const row = all[id]; if (row?.litellm_provider !== provider) return undefined;
+      const sizes = Object.keys(row).flatMap(key => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(key)?.[1] ?? []);
+      return price(KEYS.map(key => perMillion(row[key])), sizes.map(size => [size * 1000, ...KEYS.map(key => perMillion(row[`${key}_above_${size}k_tokens`]))])); } }; },
+  // It has no steps for long prompts.
+  OpenRouter: text => { const all = new Map(JSON.parse(text).data.map(model => [model.id, model]));
+    return { all, price: (provider, id) => { const row = all.get(`${provider}/${id.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`)?.pricing;
+      return row && price([row.prompt, row.completion, row.input_cache_read, row.input_cache_write].map(perMillion)); } }; },
+  Anthropic: page => { const rows = new Map();
+    for (const [name, input, write, , read, output] of table(page, "## Model pricing")) {
+      const model = name.replace(/\s*\(.*$/, ""), size = /over ([\d,]+) tokens/.exec(name)?.[1], parts = [input, output, read, write].map(dollars);
+      if (!size) rows.set(model, price(parts, [])); else rows.get(model)?.tiers.push({ size: Number(size.replaceAll(",", "")), ...price(parts) });
+    }
+    return { size: rows.size, price: (provider, id) => provider === "anthropic" ? rows.get(id.replace(/-\d{8}$/, "").replace(/^claude-(\w)(\w*)-(\d+)(?:-(\d+))?$/, (_, first, rest, major, minor) => `Claude ${first.toUpperCase()}${rest} ${major}${minor ? `.${minor}` : ""}`)) : undefined }; },
+  OpenAI: page => { const long = Number(/<(\d+)K context length/.exec(page)?.[1] ?? 0) * 1000;
+    const rows = new Map(table(page, "### Standard pricing data").map(([name, input, output, read, write, , input2, output2, read2, write2]) =>
+      [name.replace(/\s*\(.*$/, ""), price([input, output, read, write].map(dollars), dollars(input2) === null || !long ? [] : [[long, ...[input2, output2, read2, write2].map(dollars)]])]));
+    return { size: rows.size, price: (provider, id) => provider === "openai" ? rows.get(id) : undefined }; },
+};
+const sources = Object.fromEntries((await Promise.all(Object.entries(URLS).map(async ([name, url]) => {
+  try {
+    const response = await fetch(url, { headers: { "user-agent": "bair-models" }, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    const source = READ[name](await response.text());
+    if (source.size === 0) throw new Error("no prices found on the page");
+    return [[name, source]];
+  } catch (error) { console.log(`::warning::${name} can't be read: ${error.message}`); return []; }
+}))).flat());
+if (Object.keys(sources).length < 2) throw new Error("Fewer than two sources can be read");
+
+const agree = (a, b) => same(PARTS.map(part => a[part]), PARTS.map(part => b[part])) && (!a.tiers || !b.tiers || same(a.tiers, b.tiers));
+const toCost = ({ tiers, ...parts }) => ({ ...known(parts), ...(tiers?.length && { tiers: tiers.map(({ size, ...more }) => ({ ...known(more), tier: { type: "context", size } })) }) });
+const known = parts => Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== null));
+/** The provider's own page counts most, but a new price needs a second source too. */
+function decide(provider, id, now) {
+  const found = Object.fromEntries(Object.entries(sources).flatMap(([name, source]) => { const value = source.price(provider, id); return value ? [[name, value]] : []; }));
+  const own = found[provider === "anthropic" ? "Anthropic" : "OpenAI"], votes = value => Object.values(found).filter(other => agree(value, other)).length;
+  if (now && (own ? agree(own, now) : votes(now) >= 2 || !Object.keys(found).length)) return { found };
+  const best = own ?? Object.values(found).filter(value => value.tiers).sort((a, b) => votes(b) - votes(a))[0];
+  if (!best || now && agree(best, now)) return { found };
+  return { found, best, sure: votes(best) >= 2 };
+}
+/** Stands in for models.dev when that can't be read: the models of the last 30 days. */
+const fromOpenRouter = provider => Object.fromEntries([...sources.OpenRouter?.all.values() ?? []].filter(row => row.id.startsWith(`${provider}/`) && !row.id.includes(":") && Date.now() / 1000 - row.created < 30 * 86_400 && row.supported_parameters?.includes("tools"))
+  .map(row => [row.id.slice(provider.length + 1).replace(/^(claude-.*)\.(\d+)$/, "$1-$2"), { name: row.name.replace(/^[^:]*: /, ""), release_date: new Date(row.created * 1000).toISOString().slice(0, 10),
+    limit: { context: row.context_length, ...(row.top_provider?.max_completion_tokens && { output: row.top_provider.max_completion_tokens }) } }]));
+
 const additions = JSON.parse(await readFile("additions.json", "utf8"));
 const published = JSON.parse(await readFile(FILE, "utf8").catch(() => "{}"));
 const today = new Date().toISOString().slice(0, 10), result = {}, changes = [];
 
 for (const provider of PROVIDERS) {
-  const models = Object.fromEntries(Object.entries(upstream[provider]?.models ?? {}).filter(([, model]) => canWork(model)));
-  if (!Object.keys(models).length) throw new Error(`models.dev has no models for ${provider}`);
-  const before = published[provider]?.models ?? {}, extra = additions[provider] ?? {};
-  // A model that models.dev drops stays here, because past work still has its costs.
-  const ids = [...new Set([...Object.keys(before), ...Object.keys(models)])].sort();
-  result[provider] = { name: upstream[provider].name, models: {} };
+  const extra = additions[provider] ?? {}, out = (extra.leave_out ?? []).map(pattern => new RegExp(pattern)), left = id => out.some(pattern => pattern.test(id));
+  const upstream = sources["models.dev"]?.all[provider], before = published[provider]?.models ?? {};
+  const models = Object.fromEntries(Object.entries(upstream ? upstream.models : fromOpenRouter(provider)).filter(([id, model]) => (!upstream || canWork(model)) && !left(id)));
+  // A model that the sources drop stays here, because past work still has its costs.
+  const ids = [...new Set([...Object.keys(before), ...Object.keys(models)])].filter(id => !left(id)).sort();
+  result[provider] = { name: upstream?.name ?? published[provider].name, models: {} };
   for (const id of ids) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) throw new Error(`Unexpected model id: ${JSON.stringify(id)}`);
-    const old = before[id], source = models[id] ?? old;
-    const entry = Object.fromEntries(FIELDS.filter(field => source[field] !== undefined).map(field => [field, source[field]]));
-    let history = old?.bair?.cost_history ?? [];
-    if (old && models[id] && !same(old.cost ?? null, entry.cost ?? null)) {
-      if (accepted.has(id)) history = [...history, { until: today, cost: old.cost ?? null }];
-      else {
-        changes.push({ provider, id, old: old.cost ?? null, new: entry.cost ?? null });
-        if (old.cost) entry.cost = old.cost; else delete entry.cost;
-      }
-    }
-    checkCost(id, entry.cost);
-    const cost = longCache(entry.cost, extra.cache_write_1h_factor);
-    const own = { ...((!models[id] || source.status === "deprecated" || extra.not_offered?.includes(id)) && { offered: false }),
-      ...(cost && { cost }), ...(history.length && { cost_history: history }) };
+    const old = before[id], source = upstream && models[id] || old || models[id];
+    const entry = Object.fromEntries(FIELDS.filter(field => field !== "cost" && source[field] !== undefined).map(field => [field, source[field]]));
+    let history = old?.bair?.cost_history ?? [], cost = old?.cost;
+    const { found, best, sure } = decide(provider, id, ofModelsDev(old?.cost));
+    // The first price of a new model needs no second source: without one, its work would have no cost at all.
+    if (best && (sure || !old?.cost || accepted.has(id))) {
+      const listed = models[id]?.cost;
+      cost = listed && agree(best, ofModelsDev(listed)) ? listed : toCost(best);
+      if (old?.cost) { history = [...history, { until: today, cost: old.cost }]; console.log(`${id}: new price`); }
+    } else if (best) changes.push({ provider, id, now: old.cost, found });
+    checkCost(id, cost);
+    if (cost) entry.cost = cost;
+    const longer = longCache(cost, extra.cache_write_1h_factor);
+    const own = { ...((source.status === "deprecated" || extra.not_offered?.includes(id) || upstream && !models[id]) && { offered: false }),
+      ...(longer && { cost: longer }), ...(history.length && { cost_history: history }) };
     result[provider].models[id] = { ...entry, ...(Object.keys(own).length && { bair: own }) };
   }
 }
@@ -68,6 +132,6 @@ const row = ([id, { name, release_date, limit, cost = {} }]) => `| ${[cell(name)
 const newest = ([, a], [, b]) => (b.release_date ?? "").localeCompare(a.release_date ?? "");
 await writeFile("MODELS.md", `# Models\n\nUSD per million tokens. Long prompts can cost more; the exact steps are in [v1/models.json](v1/models.json).\n${Object.values(result).map(({ name, models }) =>
   `\n## ${name}\n\n| Model | Id | Context | Input | Output | Cached input | Since |\n|---|---|--:|--:|--:|--:|---|\n${Object.entries(models).filter(([, model]) => model.bair?.offered !== false).sort(newest).map(row).join("\n")}\n`).join("")}`);
-await writeFile(REPORT, changes.length ? `models.dev has a new price for these models. Compare it with the provider's own page, then run \`node update.mjs --accept <id>\`.\n\n${
-  changes.map(change => `**${change.id}** (${change.provider})\n- now: \`${JSON.stringify(change.old)}\`\n- new: \`${JSON.stringify(change.new)}\``).join("\n\n")}\n` : "");
-console.log(`${Object.values(result).reduce((sum, { models }) => sum + Object.keys(models).length, 0)} models, ${changes.length} changed prices waiting`);
+await writeFile(REPORT, changes.length ? `The sources don't agree on the price of these models yet. Compare it with the provider's own page, then run \`node update.mjs --accept <id>\`.\n\n${
+  changes.map(({ provider, id, now, found }) => `**${id}** (${provider})\n- published: \`${JSON.stringify(now)}\`${Object.entries(found).map(([name, value]) => `\n- ${name}: \`${JSON.stringify(toCost(value))}\``).join("")}`).join("\n\n")}\n` : "");
+console.log(`${Object.values(result).reduce((sum, { models }) => sum + Object.keys(models).length, 0)} models, ${changes.length} prices waiting; read: ${Object.keys(sources).join(", ")}`);
