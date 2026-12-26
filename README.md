@@ -8,6 +8,8 @@ Models and list prices of the models that Claude Code and Codex offer, and of ol
   - `cost.cache_write_1h`: price of the one-hour cache
   - `cost_history`: earlier prices with the last day they applied
 
+An exact version such as `claude-haiku-4-5-20251001` has no entry of its own: leave out the date at the end and look for `claude-haiku-4-5`.
+
 New models are added once a day. Prices come from five sources: the price pages of Anthropic and OpenAI, [models.dev](https://models.dev), [LiteLLM](https://github.com/BerriAI/litellm) and [OpenRouter](https://openrouter.ai/models). Each of them may fail. A changed price goes in once two of them have it, the provider's own page first; otherwise it waits in an issue.
 
 If you see a wrong entry, please report it at [models.dev](https://github.com/anomalyco/models.dev), so that everybody gets the correction.

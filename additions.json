@@ -1,13 +1,11 @@
 {
-  "$comment": "What models.dev doesn't have. offered: false = no longer proposed for new choices; a model somebody already chose keeps working. cost.cache_write_1h: USD per million tokens written to the one-hour cache. leave_out: ids that neither Claude Code nor Codex offers.",
+  "$comment": "What models.dev doesn't have. offered: false = no longer proposed for new choices; a model somebody already chose keeps working. cost.cache_write_1h: USD per million tokens written to the one-hour cache. leave_out: ids that neither Claude Code nor Codex offers, and exact versions with a date.",
   "anthropic": {
     "$source": "https://platform.claude.com/docs/en/about-claude/pricing",
     "cache_write_1h_factor": 2,
     "not_offered": [
       "claude-haiku-4-5",
-      "claude-haiku-4-5-20251001",
       "claude-opus-4-5",
-      "claude-opus-4-5-20251101",
       "claude-opus-4-6",
       "claude-opus-4-7",
       "claude-opus-4-8",
@@ -18,6 +16,9 @@
       "claude-sonnet-5-5",
       "claude-fable-5",
       "claude-fable-5-1"
+    ],
+    "leave_out": [
+      "-\\d{8}$"
     ]
   },
   "openai": {
