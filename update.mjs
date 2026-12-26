@@ -1,4 +1,4 @@
-// Collects the models of Claude Code and Codex and their prices from five public sources. Each of them may fail.
+// Collects the models of Claude Code, Codex and Antigravity and their prices from six public sources. Each of them may fail.
 //   node update.mjs                     new models go in; a changed price goes in once two sources have it, else it gets reported
 //   node update.mjs --accept <id> ...   takes over the reported price of these models
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -10,8 +10,9 @@ const URLS = {
   OpenRouter: "https://openrouter.ai/api/v1/models",
   Anthropic: "https://platform.claude.com/docs/en/about-claude/pricing.md",
   OpenAI: "https://developers.openai.com/api/docs/pricing.md",
+  Google: "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
 };
-const PROVIDERS = ["anthropic", "openai"], FIELDS = ["name", "release_date", "reasoning_options", "limit", "cost"];
+const OWN_PAGE = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" }, PROVIDERS = Object.keys(OWN_PAGE), FIELDS = ["name", "release_date", "reasoning_options", "limit", "cost"];
 const canWork = model => model.tool_call && model.modalities?.output?.includes("text");
 const accepted = new Set(process.argv.includes("--accept") ? process.argv.slice(process.argv.indexOf("--accept") + 1) : []);
 
@@ -45,7 +46,7 @@ const table = (page, after) => { const lines = page.slice(page.indexOf(after)).s
 const READ = {
   "models.dev": text => { const all = JSON.parse(text); return { all, price: (provider, id) => ofModelsDev(all[provider]?.models?.[id]?.cost) }; },
   LiteLLM: text => { const all = JSON.parse(text), KEYS = ["input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost", "cache_creation_input_token_cost"];
-    return { price: (provider, id) => { const row = all[id]; if (row?.litellm_provider !== provider) return undefined;
+    return { price: (provider, id) => { const row = all[provider === "google" ? `gemini/${id}` : id]; if (row?.litellm_provider !== (provider === "google" ? "gemini" : provider)) return undefined;
       const sizes = Object.keys(row).flatMap(key => /^input_cost_per_token_above_(\d+)k_tokens$/.exec(key)?.[1] ?? []);
       return price(KEYS.map(key => perMillion(row[key])), sizes.map(size => [size * 1000, ...KEYS.map(key => perMillion(row[`${key}_above_${size}k_tokens`]))])); } }; },
   // It has no steps for long prompts.
@@ -62,6 +63,12 @@ const READ = {
     const rows = new Map(table(page, "### Standard pricing data").map(([name, input, output, read, write, , input2, output2, read2, write2]) =>
       [name.replace(/\s*\(.*$/, ""), price([input, output, read, write].map(dollars), dollars(input2) === null || !long ? [] : [[long, ...[input2, output2, read2, write2].map(dollars)]])]));
     return { size: rows.size, price: (provider, id) => provider === "openai" ? rows.get(id) : undefined }; },
+  // One section per model, and in it a table of its own per service level: the first is the normal one. Steps for long prompts stand in words there and aren't read.
+  Google: page => { const rows = new Map(page.split(/^## /m).flatMap(section => {
+    const id = /^[^\n]*\{#([a-z0-9.-]+)\}/.exec(section)?.[1], cells = (/<table>.*?<\/table>/s.exec(section)?.[0] ?? "").split("<tr>").map(row => row.replace(/<[^>]*>/g, "\n").split(/\n{2,}/).map(cell => cell.trim()).filter(Boolean));
+    const paid = name => dollars(cells.find(row => row[0]?.startsWith(name))?.[2] ?? "");
+    return id && paid("Input price") !== null ? [[id, price([paid("Input price"), paid("Output price"), paid("Context caching price")])]] : [];
+  })); return { size: rows.size, price: (provider, id) => provider === "google" ? rows.get(id) : undefined }; },
 };
 const sources = Object.fromEntries((await Promise.all(Object.entries(URLS).map(async ([name, url]) => {
   try {
@@ -80,14 +87,14 @@ const known = parts => Object.fromEntries(Object.entries(parts).filter(([, value
 /** The provider's own page counts most, but a new price needs a second source too. */
 function decide(provider, id, now) {
   const found = Object.fromEntries(Object.entries(sources).flatMap(([name, source]) => { const value = source.price(provider, id); return value ? [[name, value]] : []; }));
-  const own = found[provider === "anthropic" ? "Anthropic" : "OpenAI"], votes = value => Object.values(found).filter(other => agree(value, other)).length;
+  const own = found[OWN_PAGE[provider]], votes = value => Object.values(found).filter(other => agree(value, other)).length;
   if (now && (own ? agree(own, now) : votes(now) >= 2 || !Object.keys(found).length)) return { found };
   const best = own ?? Object.values(found).filter(value => value.tiers).sort((a, b) => votes(b) - votes(a))[0];
   if (!best || now && agree(best, now)) return { found };
   return { found, best, sure: votes(best) >= 2 };
 }
 /** Stands in for models.dev when that can't be read: the models of the last 30 days. */
-const fromOpenRouter = provider => Object.fromEntries([...sources.OpenRouter?.all.values() ?? []].filter(row => row.id.startsWith(`${provider}/`) && !row.id.includes(":") && Date.now() / 1000 - row.created < 30 * 86_400 && row.supported_parameters?.includes("tools"))
+const fromOpenRouter = provider => Object.fromEntries([...sources.OpenRouter?.all.values() ?? []].filter(row => row.id.startsWith(`${provider}/`) && !row.id.includes(":") && Date.now() / 1000 - row.created < 30 * 86_400 && row.supported_parameters?.includes("tools") && row.architecture?.output_modalities?.every(kind => kind === "text"))
   .map(row => [row.id.slice(provider.length + 1).replace(/^(claude-.*)\.(\d+)$/, "$1-$2"), { name: row.name.replace(/^[^:]*: /, ""), release_date: new Date(row.created * 1000).toISOString().slice(0, 10),
     limit: { context: row.context_length, ...(row.top_provider?.max_completion_tokens && { output: row.top_provider.max_completion_tokens }) } }]));
 
@@ -101,7 +108,7 @@ for (const provider of PROVIDERS) {
   const models = Object.fromEntries(Object.entries(upstream ? upstream.models : fromOpenRouter(provider)).filter(([id, model]) => (!upstream || canWork(model)) && !left(id)));
   // A model that the sources drop stays here, because past work still has its costs.
   const ids = [...new Set([...Object.keys(before), ...Object.keys(models)])].filter(id => !left(id)).sort();
-  result[provider] = { name: upstream?.name ?? published[provider].name, models: {} };
+  result[provider] = { name: upstream?.name ?? published[provider]?.name ?? OWN_PAGE[provider], models: {} };
   for (const id of ids) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) throw new Error(`Unexpected model id: ${JSON.stringify(id)}`);
     const old = before[id], source = upstream && models[id] || old || models[id];

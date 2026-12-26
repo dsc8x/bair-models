@@ -1,5 +1,5 @@
 {
-  "$comment": "What models.dev doesn't have. offered: false = no longer proposed for new choices; a model somebody already chose keeps working. cost.cache_write_1h: USD per million tokens written to the one-hour cache. leave_out: ids that neither Claude Code nor Codex offers, and exact versions with a date.",
+  "$comment": "What models.dev doesn't have. offered: false = no longer proposed for new choices; a model somebody already chose keeps working. cost.cache_write_1h: USD per million tokens written to the one-hour cache. leave_out: ids that none of Claude Code, Codex and Antigravity offers, and exact versions with a date.",
   "anthropic": {
     "$source": "https://platform.claude.com/docs/en/about-claude/pricing",
     "cache_write_1h_factor": 2,
@@ -39,6 +39,25 @@
       "gpt-5.5",
       "gpt-5.6-sol",
       "gpt-5.6-terra"
+    ]
+  },
+  "google": {
+    "$source": "https://antigravity.google/docs/models",
+    "leave_out": [
+      "^gemini-[123][.-]",
+      "^gemini-4-argon$",
+      "^gemma",
+      "^deep-research",
+      "latest",
+      "live",
+      "tts",
+      "image",
+      "transcribe",
+      "embedding",
+      "robotics",
+      "decision",
+      "omni",
+      "preview"
     ]
   }
 }
