@@ -1,8 +1,8 @@
 # bair-models
 
-Models and list prices of Anthropic, OpenAI and Google, as Bair reads them: [`v1/models.json`](v1/models.json).
+Models and list prices of Anthropic, OpenAI and Google, that can work as agents. To read: [MODELS.md](MODELS.md). For Bair: [`v1/models.json`](v1/models.json), one model per line.
 
-- The entries come from [models.dev](https://models.dev) unchanged, in its format (USD per million tokens).
+- The entries come from [models.dev](https://models.dev), with its field names (USD per million tokens) and only the fields Bair uses.
 - `bair` holds what models.dev doesn't have:
   - `offered: false`: no longer proposed for new choices
   - `cost.cache_write_1h`: price of the one-hour cache

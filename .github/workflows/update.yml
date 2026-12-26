@@ -13,10 +13,10 @@ jobs:
       - run: node update.mjs
       - name: Publish new models
         run: |
-          git diff --quiet -- v1/models.json && exit 0
+          git diff --quiet -- v1/models.json MODELS.md && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Models from models.dev" -- v1/models.json
+          git commit -m "Models from models.dev" -- v1/models.json MODELS.md
           git push
       - name: Report changed prices
         env: { GH_TOKEN: "${{ github.token }}" }
