@@ -1,0 +1,26 @@
+name: Update
+on:
+  schedule: [{ cron: "17 5 * * *" }]
+  workflow_dispatch:
+permissions: { contents: write, issues: write }
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node update.mjs
+      - name: Publish new models
+        run: |
+          git diff --quiet -- v1/models.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Models from models.dev" -- v1/models.json
+          git push
+      - name: Report changed prices
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -s price-changes.md ] || exit 0
+          open=$(gh issue list --state open --search "Changed prices in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then gh issue edit "$open" --body-file price-changes.md; else gh issue create --title "Changed prices" --body-file price-changes.md; fi
