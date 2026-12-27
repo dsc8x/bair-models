@@ -71,11 +71,25 @@ const READ = {
       [name.replace(/\s*\(.*$/, ""), price([input, output, read, write].map(dollars), dollars(input2) === null || !long ? [] : [[long, ...[input2, output2, read2, write2].map(dollars)]])]));
     return { size: rows.size, price: (provider, id) => provider === "openai" ? rows.get(id) : undefined }; },
   // One section per model, and in it a table of its own per service level: the first is the normal one. Steps for long prompts stand in words there and aren't read.
-  Google: page => { const rows = new Map(page.split(/^## /m).flatMap(section => {
-    const id = /^[^\n]*\{#([a-z0-9.-]+)\}/.exec(section)?.[1], cells = (/<table>.*?<\/table>/s.exec(section)?.[0] ?? "").split("<tr>").map(row => row.replace(/<[^>]*>/g, "\n").split(/\n{2,}/).map(cell => cell.trim()).filter(Boolean));
-    const paid = name => dollars(cells.find(row => row[0]?.startsWith(name))?.[2] ?? "");
-    return id && paid("Input price") !== null ? [[id, price([paid("Input price"), paid("Output price"), paid("Context caching price")])]] : [];
-  })); return { size: rows.size, price: (provider, id) => provider === "google" ? rows.get(id) : undefined }; },
+  Google: page => {
+    // Google announces the Gemini 4 write rate outside the model tables, with a future start date.
+    const writeNotice = /Starting ([A-Za-z]+ \d{1,2}, \d{4}),\s*cache writes on all Gemini 4 models cost ([\d.]+)x/i.exec(page);
+    const writeStart = writeNotice && Date.parse(writeNotice[1] + " UTC");
+    const writeFactor = writeNotice && Number(writeNotice[2]);
+    const rows = new Map(page.split(/^## /m).flatMap(section => {
+      const id = /^[^\n]*\{#([a-z0-9.-]+)\}/.exec(section)?.[1], cells = (/<table>.*?<\/table>/s.exec(section)?.[0] ?? "").split("<tr>").map(row => row.replace(/<[^>]*>/g, "\n").split(/\n{2,}/).map(cell => cell.trim()).filter(Boolean));
+      const paid = name => dollars(cells.find(row => row[0]?.startsWith(name))?.[2] ?? "");
+      const input = paid("Input price");
+      if (!id || input === null) return [];
+      let write = paid("Cache write price") ?? paid("Context cache write price");
+      if (id.startsWith("gemini-4-") && Number.isFinite(writeStart) && Number.isFinite(writeFactor)) {
+        // Future prices are not current prices, even if another source lists them early.
+        write = Date.now() < writeStart ? null : write ?? round(input * writeFactor);
+      }
+      return [[id, price([input, paid("Output price"), paid("Context caching price"), write])]];
+    }));
+    return { size: rows.size, price: (provider, id) => provider === "google" ? rows.get(id) : undefined };
+  },
 };
 const sources = Object.fromEntries((await Promise.all(Object.entries(URLS).map(async ([name, url]) => {
   try {
