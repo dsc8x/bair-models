@@ -21,3 +21,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Bug Hunt Bench by Pawel Huryn (https://github.com/phuryn/bug-hunt-bench)
+says in its README: "MIT. Use anything; a link back is appreciated." It has no
+licence file and no copyright line of its own. The terms are those printed above.
+We selected models and columns, matched model ids and added the range of runs.
+
+Arena (https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset)
+provides the Agent and WebDev rankings under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). We selected models and columns and
+mapped model names to ids.
