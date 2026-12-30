@@ -82,7 +82,8 @@ const READ = {
       const input = paid("Input price");
       if (!id || input === null) return [];
       let write = paid("Cache write price") ?? paid("Context cache write price");
-      if (id.startsWith("gemini-4-") && Number.isFinite(writeStart) && Number.isFinite(writeFactor)) {
+      // Helium belongs to Gemini 4 despite its unversioned endpoint ID.
+      if ((id.startsWith("gemini-4-") || id === "gemini-helium") && Number.isFinite(writeStart) && Number.isFinite(writeFactor)) {
         // Future prices are not current prices, even if another source lists them early.
         write = Date.now() < writeStart ? null : write ?? round(input * writeFactor);
       }

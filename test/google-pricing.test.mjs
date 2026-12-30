@@ -12,9 +12,10 @@ const modelPrices = {
   "gemini-4-carbon": { input: 4, output: 20, cache_read: 0.2 },
   "gemini-4-neon": { input: 3, output: 15, cache_read: 0.15 },
   "gemini-4-hydrogen": { input: 1.5, output: 7.5, cache_read: 0.075 },
+  "gemini-helium": { input: 1.5, output: 7.5, cache_read: 0.075 },
   "gemini-3-pro": { input: 2, output: 12, cache_read: 0.2 },
 };
-const writes = { "gemini-4-carbon": 5, "gemini-4-neon": 3.75, "gemini-4-hydrogen": 1.875 };
+const writes = { "gemini-4-carbon": 5, "gemini-4-neon": 3.75, "gemini-4-hydrogen": 1.875, "gemini-helium": 1.875 };
 const row = (label, amount) => `<tr>\n<td>\n\n${label}\n\n</td>\n<td>\n\nNot available\n\n</td>\n<td>\n\n$${amount}\n\n</td>\n</tr>`;
 function page({ announced, explicit }) {
   return (announced ? notice : "") + Object.entries(modelPrices).map(([id, cost]) => `\n## Model {#${id}}\n\nStandard\n<table>\n${row("Input price", cost.input)}\n${row("Output price", cost.output)}\n${row("Context caching price", cost.cache_read)}\n${explicit && id in writes ? row("Cache write price", writes[id]) : ""}\n</table>`).join("");
