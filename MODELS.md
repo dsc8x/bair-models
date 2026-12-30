@@ -1,5 +1,7 @@
 # Models
 
+Last checked on 2026-12-30, last changed on 2026-12-26.
+
 USD per million tokens. Long prompts can cost more; the exact steps are in [v1/models.json](v1/models.json).
 
 ## Anthropic
