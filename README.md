@@ -4,7 +4,7 @@ Models and list prices of the models that Claude Code, Codex and Antigravity off
 
 - The list: <https://models.bair.run/v1/models.json>
 - The entries come from [models.dev](https://models.dev), with its field names (USD per million tokens) and only the fields Bair uses.
-- `bair` at the top has the day of the last change (`updated`). In a model, `bair` holds what models.dev doesn't have:
+- At the top, `bair.updated` is the UTC day the models or prices last changed. `bair.checked` is the UTC day the daily check last finished with at least two readable sources. In a model, `bair` holds what models.dev doesn't have:
   - `offered: false`: no longer proposed for new choices
   - `cost.cache_write_1h`: price of the one-hour cache
   - `cost_history`: earlier prices with the last day they applied. `cache_write_1h` stands in their `cost`

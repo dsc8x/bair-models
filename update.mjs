@@ -153,15 +153,15 @@ for (const provider of PROVIDERS) {
 }
 
 await mkdir("v1", { recursive: true });
-// The day of the last change, so that a copy can tell which of two lists is newer.
+// `updated` is the day of the last change, so that a copy can tell which of two lists is newer. `checked` is the day of the last run that could read enough sources.
 const { bair, ...earlier } = published, updated = bair && same(earlier, result) ? bair.updated : today;
 const line = ([id, model]) => `  ${JSON.stringify(id)}: ${JSON.stringify(model)}`;
-await writeFile(FILE, `{\n "bair": { "updated": "${updated}" },\n${Object.entries(result).map(([id, { name, models }]) =>
+await writeFile(FILE, `{\n "bair": { "updated": "${updated}", "checked": "${today}" },\n${Object.entries(result).map(([id, { name, models }]) =>
   ` ${JSON.stringify(id)}: { "name": ${JSON.stringify(name)}, "models": {\n${Object.entries(models).map(line).join(",\n")}\n }}`).join(",\n")}\n}\n`);
 const cell = value => value === undefined ? "–" : typeof value === "number" ? `$${value}` : String(value).replace(/[|\n]/g, " ");
 const row = ([id, { name, release_date, limit, cost = {} }]) => `| ${[cell(name), `\`${id}\``, limit?.context?.toLocaleString("en-US") ?? "–", cell(cost.input), cell(cost.output), cell(cost.cache_read), cell(release_date)].join(" | ")} |`;
 const newest = ([, a], [, b]) => (b.release_date ?? "").localeCompare(a.release_date ?? "");
-await writeFile("MODELS.md", `# Models\n\nUSD per million tokens. Long prompts can cost more; the exact steps are in [v1/models.json](v1/models.json).\n${Object.values(result).map(({ name, models }) =>
+await writeFile("MODELS.md", `# Models\n\nLast checked on ${today}, last changed on ${updated}.\n\nUSD per million tokens. Long prompts can cost more; the exact steps are in [v1/models.json](v1/models.json).\n${Object.values(result).map(({ name, models }) =>
   `\n## ${name}\n\n| Model | Id | Context | Input | Output | Cached input | Since |\n|---|---|--:|--:|--:|--:|---|\n${Object.entries(models).filter(([, model]) => model.bair?.offered !== false).sort(newest).map(row).join("\n")}\n`).join("")}`);
 await writeFile(REPORT, changes.length ? `The sources don't agree on the price of these models yet. Compare it with the provider's own page, then run \`node update.mjs --accept <id>\`.\n\n${
   changes.map(({ provider, id, now, found }) => `**${id}** (${provider})\n- published: \`${JSON.stringify(now)}\`${Object.entries(found).map(([name, value]) => `\n- ${name}: \`${JSON.stringify(toCost(value))}\``).join("")}`).join("\n\n")}\n` : "");
