@@ -1,5 +1,5 @@
 {
- "bair": { "updated": "2026-12-26", "checked": "2026-12-31" },
+ "bair": { "updated": "2026-12-26", "checked": "2027-01-01" },
  "anthropic": { "name": "Anthropic", "models": {
   "claude-fable-5": {"name":"Claude Fable 5","release_date":"2026-06-07","reasoning_options":[{"type":"effort","values":["low","medium","high","xhigh","max"]}],"limit":{"context":1000000,"output":128000},"cost":{"input":10,"output":50,"cache_read":1,"cache_write":12.5},"bair":{"offered":false,"cost":{"cache_write_1h":20}}},
   "claude-fable-5-1": {"name":"Claude Fable 5.1","release_date":"2026-09-01","reasoning_options":[{"type":"effort","values":["low","medium","high","xhigh","max"]}],"limit":{"context":1000000,"output":128000},"cost":{"input":10,"output":50,"cache_read":0.25,"cache_write":12.5},"bair":{"offered":false,"cost":{"cache_write_1h":20}}},
