@@ -1,5 +1,5 @@
 {
- "bair": {"updated":"2026-12-30","checked":"2027-01-01"},
+ "bair": {"updated":"2026-12-30","checked":"2027-01-02"},
  "tests": {
   "bug-hunt": {
     "name": "Bug Hunt Bench",
